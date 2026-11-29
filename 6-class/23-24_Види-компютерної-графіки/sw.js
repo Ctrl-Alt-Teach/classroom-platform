@@ -1,4 +1,4 @@
-const CACHE='graphics-6-20261130-v2';const PAGE=new URL('index.html',self.registration.scope).href;
+const CACHE='graphics-6-20261130-v3';const PAGE=new URL('index.html',self.registration.scope).href;
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.add(new Request(PAGE,{cache:'reload'}));await self.skipWaiting()})()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('graphics-6-20261130-')&&k!==CACHE)await caches.delete(k);await self.clients.claim()})()));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;const u=new URL(e.request.url);if(u.href===PAGE||(e.request.mode==='navigate'&&u.pathname===new URL(self.registration.scope).pathname)){e.respondWith((async()=>{const c=await caches.open(CACHE);return await c.match(PAGE)||await fetch(e.request)})())}});
