@@ -5,7 +5,7 @@
 const RESULTS_SPREADSHEET_ID = "1RPtm_K2cAHDLlH6bNgsYrIqkmoOC1Lkzs5lOoqY2zPU";
 const SUMMARY_TAB = "Результати";
 const ANSWERS_TAB = "Відповіді";
-const QUIZ_VERSION = "window-quest7-2026-v1";
+const QUIZ_VERSION = "window-quest7-2026-v2";
 const ANSWER_KEY = {
   1: "Програма з графічним інтерфейсом",
   2: 'root.title("Мій проєкт")',
@@ -34,10 +34,9 @@ function safeCell(value,maxLength) {
 }
 function validStudent(raw) {
   if (!raw || typeof raw !== "object") throw new Error("student");
-  const klass=String(raw.klass||""),group=String(raw.group||"");
+  const klass=String(raw.klass||""),group="";
   const last=safeCell(raw.last,50),first=safeCell(raw.first,50);
   if (!["7-А","7-Б","7-В"].includes(klass)) throw new Error("klass");
-  if (!["1","2"].includes(group)) throw new Error("group");
   if (last.length<2 || first.length<2) throw new Error("name");
   return {klass,group,last,first};
 }
@@ -49,21 +48,20 @@ function parseReport(e) {
   const submissionId=String(x.submissionId||"");
   if (!/^[A-Za-z0-9-]{8,100}$/.test(submissionId)) throw new Error("submissionId");
   const student=validStudent(x.student);
-  if (!Array.isArray(x.answers) || x.answers.length!==12) throw new Error("answers");
-  const durationSec=Math.max(0,Math.min(7200,Math.round(Number(x.durationSec)||0)));
-  const ids=new Set();
-  const answers=x.answers.map(a=>{
-    const id=Number(a&&a.id);
-    if (!Number.isInteger(id) || id<1 || id>12 || ids.has(id)) throw new Error("task id");
-    ids.add(id);
-    const answer=String(a.answer==null?"":a.answer).slice(0,220);
-    const correct=answer===ANSWER_KEY[id];
-    return {id,title:safeCell(a.title,80),type:safeCell(a.type,12),
-      answer:safeCell(answer,220),expected:ANSWER_KEY[id],correct};
+  const caps=[90,60,200,90,90], counts=[3,6,8,6,2];
+  if(!Array.isArray(x.levels)||x.levels.length!==5)throw new Error("levels");
+  const durationSec=Math.max(0,Math.min(14400,Math.round(Number(x.durationSec)||0)));
+  const seen=new Set();
+  const answers=x.levels.map(a=>{
+    const id=Number(a.id),xp=Number(a.xp),errors=Number(a.errors),stars=Number(a.stars);
+    if(!Number.isInteger(id)||id<1||id>5||seen.has(id)||!Number.isInteger(xp)||xp<0||xp>caps[id-1]||!Number.isInteger(errors)||errors<0||errors>10000||!Number.isInteger(stars)||stars<1||stars>3||a.completed!==true)throw new Error("level");
+    seen.add(id);
+    return {id,title:safeCell(a.title,80),type:"Рівень",answer:xp+" XP; "+errors+" помилок; "+stars+" зірок",expected:caps[id-1]+" XP",correct:true,xp};
   });
   answers.sort((a,b)=>a.id-b.id);
-  const score=answers.reduce((n,a)=>n+(a.correct?1:0),0);
-  return {submissionId,student,durationSec,answers,score};
+  const xp=answers.reduce((n,a)=>n+a.xp,0);
+  const score=Math.max(1,Math.round(xp/530*12));
+  return {submissionId,student,durationSec,answers,score,xp};
 }
 function doPost(e) {
   let lock;
@@ -82,12 +80,12 @@ function doPost(e) {
     }
     const now=new Date(),p=report.student;
     summary.appendRow([now,p.klass,p.group,p.last,p.first,report.score,12,
-      Math.round(report.score/12*100),report.durationSec,report.score,report.submissionId,QUIZ_VERSION]);
+      Math.round(report.score/12*100),report.durationSec,report.xp,report.submissionId,QUIZ_VERSION]);
     const rows=report.answers.map(a=>[now,report.submissionId,p.klass,p.last,p.first,
-      a.id,a.title,a.type,a.answer,a.expected,a.correct?"Так":"Ні",a.correct?1:0]);
+      a.id,a.title,a.type,a.answer,a.expected,a.correct?"Так":"Ні",a.xp]);
     details.getRange(details.getLastRow()+1,1,rows.length,12).setValues(rows);
     SpreadsheetApp.flush();
-    return jsonResponse({ok:true,score:report.score});
+    return jsonResponse({ok:true,score:report.score,xp:report.xp});
   } catch(err) {
     console.error("Квест: помилка приймання",String(err));
     return jsonResponse({ok:false,error:"Запит не записано. Перевірте налаштування приймача."});
